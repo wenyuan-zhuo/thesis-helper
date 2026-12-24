@@ -314,7 +314,7 @@ async function importPackFromLink() {
     const res = await fetch(packUrl);
     if (!res.ok) throw new Error('fetch failed');
     const parsed = parseImportText(await res.text());
-    if (!parsed.ok || parsed.kind === 'backup') throw new Error('bad pack');
+    if (!parsed.ok || parsed.kind !== 'thesis_helper_pack') throw new Error('bad pack');
     const result = await importPackMerge(parsed.data);
     await refreshState();
     render();
