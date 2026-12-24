@@ -1,5 +1,5 @@
 // 离线工作脚本：保存本站全部静态文件，断网可打开，有新版本时提醒刷新。
-const SW_VERSION = 'thesis-helper-s9-v2';
+const SW_VERSION = 'thesis-helper-s9-v3';
 
 const APP_ASSETS = [
   './',
@@ -41,6 +41,8 @@ const APP_ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
+  // 立刻接管，不等旧页面关闭，否则修复更新推不到用户手机上
+  self.skipWaiting();
   event.waitUntil(
     caches.open(SW_VERSION).then((cache) => cache.addAll(APP_ASSETS))
   );
