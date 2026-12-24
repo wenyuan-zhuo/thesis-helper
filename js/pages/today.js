@@ -8,6 +8,7 @@ import {
 } from '../core/rules.js';
 import { deleteRecord, putRecord } from '../store.js';
 import { STRINGS } from '../strings.js';
+import { renderAiRefineCard } from './ai_panel.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -171,6 +172,9 @@ function renderNextSubpage({ snapshot, todayStr, switchSubTab }) {
     qCard.appendChild(ul);
   }
   wrap.appendChild(qCard);
+
+  // S8: AI 细化与追问（无钥匙时只给一句引导）
+  wrap.appendChild(renderAiRefineCard({ snapshot, ruleResult: result, todayStr }));
 
   return wrap;
 }

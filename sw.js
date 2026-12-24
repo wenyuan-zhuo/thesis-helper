@@ -1,5 +1,5 @@
 // 离线工作脚本：保存本站全部静态文件，断网可打开，有新版本时提醒刷新。
-const SW_VERSION = 'thesis-helper-s7-v1';
+const SW_VERSION = 'thesis-helper-s8-v1';
 
 const APP_ASSETS = [
   './',
@@ -29,6 +29,9 @@ const APP_ASSETS = [
   './js/data/preset_scales.js',
   './js/core/pilotcheck.js',
   './js/core/weekly.js',
+  './js/core/guard.js',
+  './js/core/ai_client.js',
+  './js/pages/ai_panel.js',
   './js/pages/today.js',
   './js/pages/refs.js',
   './js/pages/scales.js',

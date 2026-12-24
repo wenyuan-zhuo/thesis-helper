@@ -16,6 +16,7 @@ import {
   replaceWithBackup,
 } from '../store.js';
 import { STRINGS } from '../strings.js';
+import { DEFAULT_DEEPSEEK_MODEL, fetchDeepSeekBalance, fetchDeepSeekModels } from '../core/ai_client.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -381,6 +382,123 @@ export function renderSettingsPage({ counts, metaState, snapshot, onDataChanged 
   });
 
   wrap.appendChild(keyCard);
+
+  // 2.6 DeepSeek 钥匙（不进备份）
+  const dsCard = el('section', 'card');
+  dsCard.appendChild(el('h2', 'card-title', STRINGS.settings.dsKeySectionTitle));
+  dsCard.appendChild(el('p', 'card-hint', STRINGS.settings.dsKeyGuide));
+  dsCard.appendChild(el('p', 'card-hint', STRINGS.settings.dsKeyPrivacy));
+
+  const dsRowIn = el('div', '');
+  dsRowIn.style.display = 'flex';
+  dsRowIn.style.gap = '6px';
+  const dsInput = document.createElement('input');
+  dsInput.type = 'password';
+  dsInput.className = 'text-input';
+  dsInput.autocomplete = 'off';
+  dsInput.placeholder = STRINGS.settings.dsKeyPlaceholder;
+  const dsToggleBtn = el('button', 'btn btn-secondary btn-compact', STRINGS.settings.dsToggleShow);
+  dsToggleBtn.type = 'button';
+  dsToggleBtn.addEventListener('click', () => {
+    const show = dsInput.type === 'password';
+    dsInput.type = show ? 'text' : 'password';
+    dsToggleBtn.textContent = show ? STRINGS.settings.dsToggleHide : STRINGS.settings.dsToggleShow;
+  });
+  dsRowIn.appendChild(dsInput);
+  dsRowIn.appendChild(dsToggleBtn);
+  dsCard.appendChild(dsRowIn);
+
+  const dsModelLabel = el('label', 'field-label', STRINGS.settings.dsModelLabel);
+  dsModelLabel.style.marginTop = '8px';
+  dsCard.appendChild(dsModelLabel);
+  const dsModelSelect = document.createElement('select');
+  dsModelSelect.className = 'text-input';
+  const populateModels = (models, selectedVal) => {
+    const list = models && models.length ? models : [DEFAULT_DEEPSEEK_MODEL, 'deepseek-v4-pro'];
+    dsModelSelect.replaceChildren();
+    for (const id of list) {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = id;
+      dsModelSelect.appendChild(opt);
+    }
+    dsModelSelect.value = list.includes(selectedVal) ? selectedVal : list[0];
+  };
+  populateModels([DEFAULT_DEEPSEEK_MODEL, 'deepseek-v4-pro'], DEFAULT_DEEPSEEK_MODEL);
+  dsCard.appendChild(dsModelSelect);
+
+  const dsBtns = el('div', 'btn-row');
+  dsBtns.style.marginTop = '8px';
+  const dsSaveBtn = el('button', 'btn btn-primary btn-compact', STRINGS.settings.dsSaveKeyBtn);
+  dsSaveBtn.type = 'button';
+  const dsDelBtn = el('button', 'btn btn-secondary btn-compact', STRINGS.settings.dsClearKeyBtn);
+  dsDelBtn.type = 'button';
+  const dsTestBtn = el('button', 'btn btn-secondary btn-compact', STRINGS.settings.dsTestBtn);
+  dsTestBtn.type = 'button';
+  const dsBalBtn = el('button', 'btn btn-secondary btn-compact', STRINGS.settings.dsBalanceBtn);
+  dsBalBtn.type = 'button';
+  dsBtns.appendChild(dsSaveBtn);
+  dsBtns.appendChild(dsDelBtn);
+  dsBtns.appendChild(dsTestBtn);
+  dsBtns.appendChild(dsBalBtn);
+  dsCard.appendChild(dsBtns);
+
+  const dsMsg = el('p', 'card-hint', '');
+  dsCard.appendChild(dsMsg);
+
+  getSecret('deepseek_key').then((val) => {
+    if (val) dsInput.value = val;
+  }).catch(() => {});
+
+  dsModelSelect.addEventListener('change', async () => {
+    await putRecord('meta', { id: 'deepseek_model', value: dsModelSelect.value });
+  });
+
+  dsSaveBtn.addEventListener('click', async () => {
+    await putSecret('deepseek_key', dsInput.value.trim());
+    await putRecord('meta', { id: 'deepseek_model', value: dsModelSelect.value });
+    dsMsg.textContent = STRINGS.settings.keySaved;
+  });
+
+  dsDelBtn.addEventListener('click', async () => {
+    await deleteSecret('deepseek_key');
+    dsInput.value = '';
+    dsMsg.textContent = STRINGS.settings.keyCleared;
+  });
+
+  dsTestBtn.addEventListener('click', async () => {
+    const k = dsInput.value.trim();
+    if (!k) {
+      dsMsg.textContent = STRINGS.settings.dsEmptyKeyMsg;
+      return;
+    }
+    dsMsg.textContent = STRINGS.settings.dsTestingMsg;
+    const res = await fetchDeepSeekModels(k);
+    if (!res.ok) {
+      dsMsg.textContent = res.error;
+      return;
+    }
+    populateModels(res.models, dsModelSelect.value);
+    dsMsg.textContent = `${STRINGS.settings.dsTestOkPrefix}${res.models.join('、') || DEFAULT_DEEPSEEK_MODEL}`;
+  });
+
+  dsBalBtn.addEventListener('click', async () => {
+    const k = dsInput.value.trim();
+    if (!k) {
+      dsMsg.textContent = STRINGS.settings.dsEmptyKeyMsg;
+      return;
+    }
+    dsMsg.textContent = STRINGS.settings.dsTestingMsg;
+    const res = await fetchDeepSeekBalance(k);
+    if (!res.ok) {
+      dsMsg.textContent = res.error;
+      return;
+    }
+    dsMsg.textContent = `${STRINGS.settings.dsBalancePrefix}${res.summary}`;
+  });
+
+  wrap.appendChild(dsCard);
+
 
   // 3. 数据概况
   const overviewCard = el('section', 'card');
