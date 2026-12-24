@@ -9,7 +9,10 @@ import {
   exportSnapshot,
   importPackMerge,
   markBackupDone,
+  deleteSecret,
+  getSecret,
   putRecord,
+  putSecret,
   replaceWithBackup,
 } from '../store.js';
 import { STRINGS } from '../strings.js';
@@ -334,6 +337,50 @@ export function renderSettingsPage({ counts, metaState, snapshot, onDataChanged 
     }
   }
   wrap.appendChild(datesCard);
+
+
+  // 2.5 可选钥匙（不进备份）
+  const keyCard = el('section', 'card');
+  keyCard.appendChild(el('h2', 'card-title', STRINGS.settings.keysSectionTitle));
+  keyCard.appendChild(el('label', 'field-label', STRINGS.settings.openAlexKeyLabel));
+  const oaKeyInput = document.createElement('input');
+  oaKeyInput.type = 'password';
+  oaKeyInput.className = 'text-input';
+  oaKeyInput.autocomplete = 'off';
+  oaKeyInput.placeholder = STRINGS.settings.openAlexKeyPlaceholder;
+  keyCard.appendChild(oaKeyInput);
+  keyCard.appendChild(el('p', 'card-hint', STRINGS.settings.openAlexKeyHint));
+
+  const keyHint = el('p', 'inline-ok');
+  keyHint.hidden = true;
+  const keyRow = el('div', 'btn-row');
+  const saveKeyBtn = el('button', 'btn btn-secondary btn-compact', STRINGS.settings.saveKeyBtn);
+  saveKeyBtn.type = 'button';
+  const clearKeyBtn = el('button', 'btn btn-secondary btn-compact', STRINGS.settings.clearKeyBtn);
+  clearKeyBtn.type = 'button';
+  keyRow.appendChild(saveKeyBtn);
+  keyRow.appendChild(clearKeyBtn);
+  keyCard.appendChild(keyRow);
+  keyCard.appendChild(keyHint);
+
+  getSecret('openalex_key').then((val) => {
+    if (val) oaKeyInput.value = val;
+  }).catch(() => {});
+
+  saveKeyBtn.addEventListener('click', async () => {
+    await putSecret('openalex_key', oaKeyInput.value.trim());
+    keyHint.textContent = STRINGS.settings.keySaved;
+    keyHint.hidden = false;
+  });
+
+  clearKeyBtn.addEventListener('click', async () => {
+    await deleteSecret('openalex_key');
+    oaKeyInput.value = '';
+    keyHint.textContent = STRINGS.settings.keyCleared;
+    keyHint.hidden = false;
+  });
+
+  wrap.appendChild(keyCard);
 
   // 3. 数据概况
   const overviewCard = el('section', 'card');

@@ -274,3 +274,46 @@ export async function importPackMerge(packData) {
 
   return result;
 }
+
+/**
+ * 读取单独保存的钥匙（不进备份）
+ */
+export async function getSecret(id) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('secret', 'readonly');
+    const req = tx.objectStore('secret').get(id);
+    req.onsuccess = () => resolve(req.result ? req.result.value || '' : '');
+    req.onerror = () => reject(makeStoreError(STRINGS.errors.dbOpenFailed, 'read_failed'));
+  });
+}
+
+/**
+ * 保存单独的钥匙（不进备份，也不触发“未备份改动”提醒）
+ */
+export async function putSecret(id, value) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('secret', 'readwrite');
+    tx.objectStore('secret').put({
+      id,
+      value: String(value || '').trim(),
+      updatedAt: new Date().toISOString(),
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(makeStoreError(STRINGS.errors.saveFailed, 'save_failed'));
+  });
+}
+
+/**
+ * 清除单独保存的钥匙
+ */
+export async function deleteSecret(id) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('secret', 'readwrite');
+    tx.objectStore('secret').delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(makeStoreError(STRINGS.errors.saveFailed, 'save_failed'));
+  });
+}

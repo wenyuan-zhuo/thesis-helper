@@ -1,5 +1,5 @@
 // 离线工作脚本：保存本站全部静态文件，断网可打开，有新版本时提醒刷新。
-const SW_VERSION = 'thesis-helper-s2-v1';
+const SW_VERSION = 'thesis-helper-s3-v1';
 
 const APP_ASSETS = [
   './',
@@ -17,6 +17,10 @@ const APP_ASSETS = [
   './js/core/merge.js',
   './js/core/env.js',
   './js/core/rules.js',
+  './js/core/cnki.js',
+  './js/core/parse_citation.js',
+  './js/core/match.js',
+  './js/core/verify_client.js',
   './js/pages/today.js',
   './js/pages/refs.js',
   './js/pages/scales.js',

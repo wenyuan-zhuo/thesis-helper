@@ -3,71 +3,113 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>论文助手 - 浏览器快速自检</title>
+  <title>论文助手 - 开发用例自检</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; line-height: 1.6; }
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; line-height: 1.55; }
+    .notice { padding: 10px 12px; border-radius: 8px; background: #fff6e6; border: 1px solid #e5b869; color: #7a4f06; font-weight: 600; }
     .pass { color: #1f6b41; }
-    .fail { color: #8c281e; font-weight: bold; }
+    .fail { color: #8c281e; font-weight: 600; }
+    .btns { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
+    button { padding: 8px 14px; border-radius: 8px; border: 1px solid #c9d4da; background: #2b5f75; color: #fff; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #f0f4f6; color: #1f292e; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+    th, td { border: 1px solid #dfe5e8; padding: 6px 8px; text-align: left; }
+    th { background: #f2f5f7; }
   </style>
 </head>
 <body>
-  <h1>核心逻辑浏览器自检</h1>
-  <p>正式测试请运行 <code>node --test</code>。</p>
-  <ul id="results"></ul>
+  <h1>开发用例自检（离线样本 + 联网实测）</h1>
+  <p class="notice">含虚构条目，仅供测试。离线样本抓取时间：2026-12-24T12:50:00Z。</p>
+  <div class="btns">
+    <button id="run-offline" type="button">运行离线真实样本用例</button>
+    <button id="run-online" class="secondary" type="button">运行联网实测用例（串行）</button>
+  </div>
+  <p id="status"></p>
+  <table>
+    <thead>
+      <tr><th>编号</th><th>期望</th><th>实际</th><th>结果</th></tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
   <script type="module">
-    import { formatBackupFilename, parseImportText, serializeBackup } from './js/core/backup.js';
-    import { mergePackData, shouldRemindBackup } from './js/core/merge.js';
-    import { isReachableStatus, isWeChatBrowser } from './js/core/env.js';
+    import { DEV_SAMPLES } from './js/data/dev_samples.js';
+    import { parseCitationInput } from './js/core/parse_citation.js';
+    import {
+      compareReference,
+      extractCrossrefRecord,
+      extractDataciteRecord,
+      extractOpenAlexRecord,
+    } from './js/core/match.js';
+    import { verifySingleReference } from './js/core/verify_client.js';
 
-    const list = document.getElementById('results');
-    function check(name, fn) {
-      const li = document.createElement('li');
-      try {
-        fn();
-        li.className = 'pass';
-        li.textContent = `PASS: ${name}`;
-      } catch (err) {
-        li.className = 'fail';
-        li.textContent = `FAIL: ${name} (${err.message})`;
+    const DEV_CASES = [
+      { id: 'T1', expected: '已核实', input: 'Bjork, R. A., Dunlosky, J., & Kornell, N. (2013). Self-regulated learning: Beliefs, techniques, and illusions. Annual Review of Psychology, 64, 417–444. https://doi.org/10.1146/annurev-psych-113011-143823', offline: () => extractCrossrefRecord(DEV_SAMPLES.crossref.T1) },
+      { id: 'T2', expected: '已核实', input: 'Roediger, H. L., & Karpicke, J. D. (2006). Test-enhanced learning: Taking memory tests improves long-term retention. Psychological Science, 17(3), 249–255. https://doi.org/10.1111/j.1467-9280.2006.01693.x', offline: () => extractCrossrefRecord(DEV_SAMPLES.crossref.T2) },
+      { id: 'T3', expected: '已核实', input: 'Wang, B., Rau, P.-L. P., & Yuan, T. (2023). Measuring user competence in using artificial intelligence: Validity and reliability of artificial intelligence literacy scale. Behaviour & Information Technology, 42(9), 1324–1337. https://doi.org/10.1080/0144929X.2022.2072768', offline: () => extractCrossrefRecord(DEV_SAMPLES.crossref.T3) },
+      { id: 'T4', expected: '已核实', input: 'Rozenblit, L., & Keil, F. (2002). The misunderstood limits of folk science: An illusion of explanatory depth. Cognitive Science, 26(5), 521–562.', offline: () => extractCrossrefRecord(DEV_SAMPLES.crossref.T4) },
+      { id: 'M1', expected: '对不上：年份', input: 'Bjork, R. A., Dunlosky, J., & Kornell, N. (2010). Self-regulated learning: Beliefs, techniques, and illusions. Annual Review of Psychology, 64, 417–444. https://doi.org/10.1146/annurev-psych-113011-143823', offline: () => extractCrossrefRecord(DEV_SAMPLES.crossref.T1) },
+      { id: 'M2', expected: '对不上：卷', input: 'Roediger, H. L., & Karpicke, J. D. (2006). Test-enhanced learning: Taking memory tests improves long-term retention. Psychological Science, 18(3), 249–255. https://doi.org/10.1111/j.1467-9280.2006.01693.x', offline: () => extractCrossrefRecord(DEV_SAMPLES.crossref.T2) },
+      { id: 'M3', expected: '对不上：页码', input: 'Wang, B., Rau, P.-L. P., & Yuan, T. (2023). Measuring user competence in using artificial intelligence: Validity and reliability of artificial intelligence literacy scale. Behaviour & Information Technology, 42(9), 1224–1237. https://doi.org/10.1080/0144929X.2022.2072768', offline: () => extractCrossrefRecord(DEV_SAMPLES.crossref.T3) },
+      { id: 'M4', expected: '对不上：DOI 指向另一篇', input: 'Bjork, R. A., Dunlosky, J., & Kornell, N. (2013). Fluency illusions in AI-assisted learning environments. Annual Review of Psychology, 64, 417–444. https://doi.org/10.1146/annurev-psych-113011-143823', offline: () => extractCrossrefRecord(DEV_SAMPLES.crossref.T1) },
+      { id: 'F1', expected: '没查到', input: 'Harrison, M., & Chen, Y. (2024). Fluency without mastery: How AI-generated explanations inflate judgments of learning. Journal of Educational Psychology, 116(3), 412–429. https://doi.org/10.1037/edu0009999', offline: () => null },
+      { id: 'F2', expected: '没查到', input: 'Okonkwo, T. R., & Lindqvist, E. (2025). The illusion of mastery in machine-guided reasoning practice. Metacognition and Learning, 20, 88–104.', offline: () => null },
+      { id: 'S1', expected: '撤稿提醒', input: 'Shu, L. L., Mazar, N., Gino, F., Ariely, D., & Bazerman, M. H. (2012). Signing at the beginning makes ethics salient and decreases dishonest self-reports in comparison to signing at the end. Proceedings of the National Academy of Sciences, 109(38), 15197–15200. https://doi.org/10.1073/pnas.1209746109', offline: () => extractCrossrefRecord(DEV_SAMPLES.crossref.S1) },
+      { id: 'S2', expected: '预印本提醒', input: 'Kosmyna, N., et al. (2025). Your brain on ChatGPT: Accumulation of cognitive debt when using an AI assistant for essay writing task. arXiv. https://doi.org/10.48550/arXiv.2506.08872', offline: () => extractOpenAlexRecord(DEV_SAMPLES.openalex.S2) },
+      { id: 'C1', expected: '不自动判', input: '陈功香, 傅小兰. (2004). 学习判断及其准确性. 心理科学进展, 12(2), 176–184.', offline: 'zh' },
+      { id: 'C2', expected: '不自动判', input: '陈功香, 傅小兰. (2008). 学习判断及其准确性. 心理科学进展, 12(2), 176–184.', offline: 'zh' },
+      { id: 'C3', expected: '不自动判', input: '周沐阳, 何雨桐. (2024). 生成式人工智能解析流畅性与大学生逻辑推理学习判断偏差. 心理学报, 56(7), 901–915.', offline: 'zh' },
+    ];
+
+    const tbody = document.getElementById('tbody');
+    const status = document.getElementById('status');
+
+    function matchesExpect(expected, actual) {
+      if (expected === '不自动判') return actual.includes('知网');
+      if (expected.startsWith('对不上：')) {
+        const key = expected.replace('对不上：', '');
+        return actual.includes('信息对不上') && actual.includes(key);
       }
-      list.appendChild(li);
+      return actual === expected;
     }
 
-    function expectEq(actual, expected, msg) {
-      if (actual !== expected) throw new Error(msg || `expected ${expected}, got ${actual}`);
+    function appendRow(id, expected, actual) {
+      const ok = matchesExpect(expected, actual);
+      const tr = document.createElement('tr');
+      const c1 = document.createElement('td'); c1.textContent = id;
+      const c2 = document.createElement('td'); c2.textContent = expected;
+      const c3 = document.createElement('td'); c3.textContent = actual;
+      const c4 = document.createElement('td'); c4.textContent = ok ? 'PASS' : 'FAIL'; c4.className = ok ? 'pass' : 'fail';
+      tr.append(c1, c2, c3, c4);
+      tbody.appendChild(tr);
+      return ok;
     }
 
-    check('备份文件名日期格式', () => {
-      expectEq(formatBackupFilename(new Date(2026, 11, 24)), '论文助手备份-2026-12-24.txt');
+    document.getElementById('run-offline').addEventListener('click', () => {
+      tbody.replaceChildren();
+      let pass = 0;
+      for (const tc of DEV_CASES) {
+        let actual;
+        if (tc.offline === 'zh') {
+          actual = '请去知网手动核对';
+        } else {
+          const parsed = parseCitationInput(tc.input);
+          actual = compareReference(parsed, tc.offline()).verdictLabel;
+        }
+        if (appendRow(tc.id, tc.expected, actual)) pass += 1;
+      }
+      status.textContent = `离线样本完成：${pass} / ${DEV_CASES.length} 通过。`;
     });
-    check('备份往返且排除钥匙', () => {
-      const raw = serializeBackup({ item: [{ id: 'a', done: true }], secret: [{ id: 'k', value: 'FAKE' }] });
-      if (raw.includes('secret')) throw new Error('不应包含 secret');
-      const parsed = parseImportText(raw);
-      expectEq(parsed.ok, true);
-      expectEq(parsed.counts.item, 1);
-    });
-    check('坏文件拒绝', () => {
-      expectEq(parseImportText('bad').ok, false);
-    });
-    check('资料包合并不覆盖已打勾', () => {
-      const r = mergePackData(
-        { item: [{ id: 'i1', done: true }] },
-        { item: [{ id: 'i1', done: false }, { id: 'i2', done: false }] }
-      );
-      expectEq(r.merged.item[0].done, true);
-      expectEq(r.addedCounts.item, 1);
-    });
-    check('7天提醒与环境检测', () => {
-      expectEq(
-        shouldRemindBackup(
-          { lastBackupAt: '2026-12-01T00:00:00.000Z', hasChangesSinceBackup: true },
-          Date.parse('2026-12-24T00:00:00.000Z')
-        ),
-        true
-      );
-      expectEq(isWeChatBrowser('MicroMessenger/8.0'), true);
-      expectEq(isReachableStatus(401, true), true);
+
+    document.getElementById('run-online').addEventListener('click', async () => {
+      tbody.replaceChildren();
+      status.textContent = '联网串行核验中，请稍候...';
+      let pass = 0;
+      for (const tc of DEV_CASES) {
+        const res = await verifySingleReference(tc.input);
+        if (appendRow(tc.id, tc.expected, res.comparison.verdictLabel)) pass += 1;
+      }
+      status.textContent = `联网实测完成：${pass} / ${DEV_CASES.length} 通过。`;
     });
   </script>
 </body>

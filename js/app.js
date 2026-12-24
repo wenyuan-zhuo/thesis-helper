@@ -115,7 +115,7 @@ function render() {
 
   switch (currentRoute) {
     case 'refs':
-      view = renderRefsPage();
+      view = renderRefsPage({ snapshot: state.snapshot, onDataChanged });
       break;
     case 'scales':
       view = renderScalesPage();
