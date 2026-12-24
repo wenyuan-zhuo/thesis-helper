@@ -118,7 +118,7 @@ function render() {
       view = renderRefsPage({ snapshot: state.snapshot, onDataChanged });
       break;
     case 'scales':
-      view = renderScalesPage();
+      view = renderScalesPage({ snapshot: state.snapshot, onDataChanged });
       break;
     case 'pilot':
       view = renderPilotPage();
