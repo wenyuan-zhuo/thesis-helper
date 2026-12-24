@@ -2,7 +2,8 @@ import { isWeChatBrowser } from './core/env.js';
 import { BACKUP_STORES } from './core/schema.js';
 import { resolveToday } from './core/rules.js';
 import { countRecordsByStore } from './core/backup.js';
-import { exportSnapshot, getMeta, openDatabase } from './store.js';
+import { exportSnapshot, getMeta, importPackMerge, openDatabase } from './store.js';
+import { parseImportText } from './core/backup.js';
 import { STRINGS } from './strings.js';
 import { renderTodayPage } from './pages/today.js';
 import { renderRefsPage } from './pages/refs.js';
@@ -294,6 +295,33 @@ async function init() {
   currentRoute = getRouteFromHash();
   await refreshState();
   render();
+  await importPackFromLink();
+}
+
+// 专属导入链接：?pack=<资料包地址>，打开即导入（手机上选文件/复制都不方便时的通道）。
+// 只接受 github.io 上的地址，导入后立刻把参数从地址栏去掉，避免转发时带出去。
+async function importPackFromLink() {
+  const params = new URLSearchParams(window.location.search);
+  const packUrl = params.get('pack');
+  if (!packUrl) return;
+  params.delete('pack');
+  const clean = window.location.pathname + (params.toString() ? `?${params}` : '') + window.location.hash;
+  window.history.replaceState(null, '', clean);
+  let host = '';
+  try { host = new URL(packUrl).hostname; } catch { return; }
+  if (!host.endsWith('.github.io')) return;
+  try {
+    const res = await fetch(packUrl);
+    if (!res.ok) throw new Error('fetch failed');
+    const parsed = parseImportText(await res.text());
+    if (!parsed.ok || parsed.kind === 'backup') throw new Error('bad pack');
+    const result = await importPackMerge(parsed.data);
+    await refreshState();
+    render();
+    window.alert(result.totalAdded === 0 ? '资料包已导入过，没有新增内容。' : `资料包导入成功，新增 ${result.totalAdded} 条。`);
+  } catch {
+    window.alert('资料包导入失败，请检查网络后重新打开导入链接。');
+  }
 }
 
 init();
