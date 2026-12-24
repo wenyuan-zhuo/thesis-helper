@@ -13,12 +13,8 @@ function makeStoreError(message, code) {
 
 /**
  * 数据库版本升级入口：只建缺少的仓库，绝不删除现有数据。
- * @param {IDBDatabase} db
- * @param {number} oldVersion
- * @param {number} newVersion
  */
 function upgradeDatabase(db, oldVersion, newVersion) {
-  // 预留后续版本迁移分支（oldVersion < 2 等）
   void oldVersion;
   void newVersion;
   for (const name of STORE_NAMES) {
@@ -30,7 +26,6 @@ function upgradeDatabase(db, oldVersion, newVersion) {
 
 /**
  * 打开 IndexedDB。打不开时抛大白话错误，绝不静默清空。
- * @returns {Promise<IDBDatabase>}
  */
 export function openDatabase() {
   if (dbPromise) return dbPromise;
@@ -79,26 +74,16 @@ export function openDatabase() {
   return dbPromise;
 }
 
-/**
- * 读取指定仓库的全部记录
- * @param {string} storeName
- * @returns {Promise<Array<object>>}
- */
 export async function getAll(storeName) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, 'readonly');
-    const store = tx.objectStore(storeName);
-    const req = store.getAll();
+    const req = tx.objectStore(storeName).getAll();
     req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
     req.onerror = () => reject(makeStoreError(STRINGS.errors.dbOpenFailed, 'read_failed'));
   });
 }
 
-/**
- * 读取全部业务仓库快照（不含 secret）
- * @returns {Promise<Record<string, Array<object>>>}
- */
 export async function exportSnapshot() {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -122,20 +107,11 @@ export async function exportSnapshot() {
   });
 }
 
-/**
- * 获取各类数据条数（不含 secret）
- * @returns {Promise<Record<string, number>>}
- */
 export async function getCounts() {
   const snapshot = await exportSnapshot();
   return countRecordsByStore(snapshot);
 }
 
-/**
- * 读取单条 meta 状态
- * @param {string} id
- * @returns {Promise<object | null>}
- */
 export async function getMeta(id) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -147,9 +123,71 @@ export async function getMeta(id) {
 }
 
 /**
- * 记录一次成功备份时间，清除“有未备份改动”标记
- * @param {Date} [at]
+ * 写入或更新单条业务记录，并同时标记“有未备份改动”。
  */
+export async function putRecord(storeName, record) {
+  if (storeName === 'secret' || !BACKUP_STORES.includes(storeName)) {
+    throw makeStoreError(STRINGS.errors.saveFailed, 'invalid_store');
+  }
+  const db = await openDatabase();
+  const nowIso = new Date().toISOString();
+  return new Promise((resolve, reject) => {
+    const stores = storeName === 'meta' ? ['meta'] : [storeName, 'meta'];
+    const tx = db.transaction(stores, 'readwrite');
+    tx.objectStore(storeName).put(record);
+
+    if (storeName !== 'meta' || record.id !== 'app_state') {
+      const metaStore = tx.objectStore('meta');
+      const getReq = metaStore.get('app_state');
+      getReq.onsuccess = () => {
+        const prev = getReq.result || { id: 'app_state' };
+        metaStore.put({
+          ...prev,
+          id: 'app_state',
+          lastModifiedAt: nowIso,
+          hasChangesSinceBackup: true,
+        });
+      };
+    }
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(makeStoreError(STRINGS.errors.saveFailed, 'save_failed'));
+    tx.onabort = () => reject(makeStoreError(STRINGS.errors.saveFailed, 'save_failed'));
+  });
+}
+
+/**
+ * 删除单条业务记录，并标记“有未备份改动”。
+ */
+export async function deleteRecord(storeName, id) {
+  if (storeName === 'secret' || !BACKUP_STORES.includes(storeName)) {
+    throw makeStoreError(STRINGS.errors.saveFailed, 'invalid_store');
+  }
+  const db = await openDatabase();
+  const nowIso = new Date().toISOString();
+  return new Promise((resolve, reject) => {
+    const stores = storeName === 'meta' ? ['meta'] : [storeName, 'meta'];
+    const tx = db.transaction(stores, 'readwrite');
+    tx.objectStore(storeName).delete(id);
+
+    const metaStore = tx.objectStore('meta');
+    const getReq = metaStore.get('app_state');
+    getReq.onsuccess = () => {
+      const prev = getReq.result || { id: 'app_state' };
+      metaStore.put({
+        ...prev,
+        id: 'app_state',
+        lastModifiedAt: nowIso,
+        hasChangesSinceBackup: true,
+      });
+    };
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(makeStoreError(STRINGS.errors.saveFailed, 'save_failed'));
+    tx.onabort = () => reject(makeStoreError(STRINGS.errors.saveFailed, 'save_failed'));
+  });
+}
+
 export async function markBackupDone(at = new Date()) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -170,11 +208,6 @@ export async function markBackupDone(at = new Date()) {
   });
 }
 
-/**
- * 使用备份整体覆盖业务仓库（不碰 secret）。
- * 整个过程在一个事务中完成，失败自动回滚。
- * @param {Record<string, Array<object>>} backupData
- */
 export async function replaceWithBackup(backupData) {
   const db = await openDatabase();
   const nowIso = new Date().toISOString();
@@ -188,7 +221,6 @@ export async function replaceWithBackup(backupData) {
         store.put(record);
       }
     }
-    // 恢复备份后记录当前备份时间，避免刚恢复就弹出“超过 7 天没备份”
     tx.objectStore('meta').put({
       id: 'app_state',
       lastBackupAt: nowIso,
@@ -202,10 +234,6 @@ export async function replaceWithBackup(backupData) {
   });
 }
 
-/**
- * 将资料包合入现有数据（只补缺少的，不覆盖已打勾/已核实记录）。
- * @param {Record<string, Array<object>>} packData
- */
 export async function importPackMerge(packData) {
   const existing = await exportSnapshot();
   const result = mergePackData(existing, packData);

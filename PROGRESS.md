@@ -1,44 +1,30 @@
 # 进度记录
 
-- **步骤**：S1（地基）
+- **步骤**：S2（进度与下一步·无钥匙版）
 - **状态**：awaiting_acceptance
-- **测试数**：10（`node --test` 通过 10，失败 0）
+- **测试数**：20（`node --test` 通过 20，失败 0）
 
 ## 改动文件
 
-- `RULES.md`
 - `PROGRESS.md`
-- `README.md`
-- `package.json`
 - `index.html`
-- `manifest.webmanifest`
 - `sw.js`
-- `tests.html`
 - `css/style.css`
-- `icons/icon-192.png`
-- `icons/icon-512.png`
-- `icons/icon.svg`
 - `js/app.js`
 - `js/store.js`
 - `js/strings.js`
-- `js/core/schema.js`
-- `js/core/backup.js`
-- `js/core/merge.js`
-- `js/core/env.js`
+- `js/core/rules.js`
 - `js/pages/today.js`
-- `js/pages/refs.js`
-- `js/pages/scales.js`
-- `js/pages/pilot.js`
-- `js/pages/notes.js`
 - `js/pages/settings.js`
-- `js/data/.gitkeep`
-- `tests/core.test.js`
-- `scripts/check-forbidden.mjs`
-- `示例资料包-测试用.txt`
+- `tests/rules.test.js`
+
+私下交付文件（不在仓库和 zip 内）：
+- `资料包.txt`（已单独上传 Google Drive）
 
 ## 未完成项
 
-- 沙箱无真实手机浏览器环境，未能实机点击逐页截图核验（仅完成子目录静态服务 200 检查及 `node --test` 核心纯函数测试）。
-- 未在真机苹果 Safari（从主屏幕图标打开）、安卓 Chrome、微信内置浏览器中实测加到主屏幕、系统分享导出和断网打开。
-- 沙箱内未对外部域名 `api.crossref.org`、`api.openalex.org`、`api.deepseek.com` 做真机浏览器跨域实测，需部署到 GitHub Pages 后点“网络自检”确认。
-- 文献、量表、试做、记录四个业务页面按 S1 范围暂为“还在建设中”占位页。
+- 沙箱无真实手机/无头浏览器交互环境，未在真机浏览器中点击逐页截图核验 `?today=` 渲染、打勾证据表单、卡点增删改与话术一键复制（已通过 `node --test` 和资料包脚本演练全部 6 组检查点场景）。
+- 未在真机苹果 Safari、安卓 Chrome、微信内置浏览器中实测加到主屏幕、系统分享导出、断网打开及离线更新横幅。
+- 文献、量表、试做、记录四个页签按当前步骤范围仍为“还在建设中”占位页。
+- 资料包中所有起草的 19 条清单项步骤与风险待监督者审阅确认。
+- 所有清单项截止日期与答辩日目前均标为“待确认”，待用户与导师确认后可在设置页修改。

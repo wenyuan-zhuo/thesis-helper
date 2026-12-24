@@ -1,6 +1,8 @@
 import { isWeChatBrowser } from './core/env.js';
 import { BACKUP_STORES } from './core/schema.js';
-import { getCounts, getMeta, openDatabase } from './store.js';
+import { resolveToday } from './core/rules.js';
+import { countRecordsByStore } from './core/backup.js';
+import { exportSnapshot, getMeta, openDatabase } from './store.js';
 import { STRINGS } from './strings.js';
 import { renderTodayPage } from './pages/today.js';
 import { renderRefsPage } from './pages/refs.js';
@@ -12,8 +14,16 @@ import { renderSettingsPage } from './pages/settings.js';
 const PAGES = ['today', 'refs', 'scales', 'pilot', 'notes', 'settings'];
 
 let currentRoute = 'today';
+let currentTodaySubTab = 'next';
 let dbErrorMessage = '';
+let todayInfo = resolveToday(window.location.search);
+
+function makeEmptySnapshot() {
+  return Object.fromEntries(BACKUP_STORES.map((s) => [s, []]));
+}
+
 let state = {
+  snapshot: makeEmptySnapshot(),
   counts: Object.fromEntries(BACKUP_STORES.map((s) => [s, 0])),
   metaState: null,
 };
@@ -36,11 +46,15 @@ function navigate(route) {
 async function refreshState() {
   try {
     await openDatabase();
-    const [counts, metaState] = await Promise.all([
-      getCounts(),
+    const [snapshot, metaState] = await Promise.all([
+      exportSnapshot(),
       getMeta('app_state'),
     ]);
-    state = { counts, metaState };
+    state = {
+      snapshot,
+      counts: countRecordsByStore(snapshot),
+      metaState,
+    };
     dbErrorMessage = '';
   } catch (err) {
     dbErrorMessage = (err && err.message) || STRINGS.errors.dbOpenFailed;
@@ -94,6 +108,11 @@ function render() {
   }
 
   let view;
+  const onDataChanged = async () => {
+    await refreshState();
+    render();
+  };
+
   switch (currentRoute) {
     case 'refs':
       view = renderRefsPage();
@@ -111,10 +130,8 @@ function render() {
       view = renderSettingsPage({
         counts: state.counts,
         metaState: state.metaState,
-        onDataChanged: async () => {
-          await refreshState();
-          render();
-        },
+        snapshot: state.snapshot,
+        onDataChanged,
       });
       break;
     case 'today':
@@ -122,7 +139,15 @@ function render() {
       view = renderTodayPage({
         counts: state.counts,
         metaState: state.metaState,
+        snapshot: state.snapshot,
+        todayStr: todayInfo.todayStr,
+        subTab: currentTodaySubTab,
+        setSubTab: (nextTab) => {
+          currentTodaySubTab = nextTab;
+          render();
+        },
         navigate,
+        onDataChanged,
       });
       break;
   }
@@ -135,6 +160,17 @@ function setupWeChatBanner() {
   if (!banner) return;
   if (isWeChatBrowser(navigator.userAgent)) {
     banner.textContent = STRINGS.wechatBanner;
+    banner.hidden = false;
+  } else {
+    banner.hidden = true;
+  }
+}
+
+function setupTestDateBanner() {
+  const banner = document.getElementById('test-date-banner');
+  if (!banner) return;
+  if (todayInfo.isOverride) {
+    banner.textContent = `${STRINGS.testDatePrefix}${todayInfo.todayStr}`;
     banner.hidden = false;
   } else {
     banner.hidden = true;
@@ -203,7 +239,7 @@ function setupOfflineWorker() {
       });
     })
     .catch(() => {
-      // 忽略注册失败（例如非安全上下文预览）
+      // 忽略注册失败
     });
 }
 
@@ -247,8 +283,10 @@ function hydrateStaticLabels() {
 }
 
 async function init() {
+  todayInfo = resolveToday(window.location.search);
   hydrateStaticLabels();
   setupWeChatBanner();
+  setupTestDateBanner();
   bindNavigation();
   requestPersistentStorage();
   setupOfflineWorker();

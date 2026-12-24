@@ -9,6 +9,7 @@ import {
   exportSnapshot,
   importPackMerge,
   markBackupDone,
+  putRecord,
   replaceWithBackup,
 } from '../store.js';
 import { STRINGS } from '../strings.js';
@@ -48,7 +49,7 @@ async function checkEndpoint(url, { allowAuthError = false, timeoutMs = 10000 } 
   }
 }
 
-export function renderSettingsPage({ counts, metaState, onDataChanged }) {
+export function renderSettingsPage({ counts, metaState, snapshot, onDataChanged }) {
   const wrap = el('div', 'page-stack');
 
   // 1. 备份与导入
@@ -101,15 +102,14 @@ export function renderSettingsPage({ counts, metaState, onDataChanged }) {
     previewBox.replaceChildren();
   }
 
-  // 一键导出备份（手机优先调系统分享，不支持就下载）
   exportBtn.addEventListener('click', async () => {
     clearPreview();
     exportBtn.disabled = true;
     try {
-      const snapshot = await exportSnapshot();
+      const snap = await exportSnapshot();
       const now = new Date();
       const filename = formatBackupFilename(now);
-      const text = serializeBackup(snapshot, now);
+      const text = serializeBackup(snap, now);
       const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
       const file = new File([blob], filename, { type: 'text/plain;charset=utf-8' });
 
@@ -123,10 +123,7 @@ export function renderSettingsPage({ counts, metaState, onDataChanged }) {
           await navigator.share({ files: [file], title: filename });
           shared = true;
         } catch (err) {
-          // 用户取消分享时不覆盖为下载；其他错误退回下载
-          if (err && err.name === 'AbortError') {
-            return;
-          }
+          if (err && err.name === 'AbortError') return;
         }
       }
 
@@ -154,7 +151,6 @@ export function renderSettingsPage({ counts, metaState, onDataChanged }) {
     }
   });
 
-  // 备份与资料包统一导入入口
   fileInput.addEventListener('change', async () => {
     clearPreview();
     const file = fileInput.files && fileInput.files[0];
@@ -181,7 +177,6 @@ export function renderSettingsPage({ counts, metaState, onDataChanged }) {
     }
 
     if (parsed.kind === FILE_KIND_BACKUP) {
-      // 备份：先显示各类条数，确认后再整体覆盖
       feedbackBox.hidden = true;
       previewBox.hidden = false;
       previewBox.appendChild(
@@ -201,19 +196,12 @@ export function renderSettingsPage({ counts, metaState, onDataChanged }) {
       previewBox.appendChild(list);
 
       const actions = el('div', 'btn-row');
-      const confirmBtn = el(
-        'button',
-        'btn btn-warn',
-        STRINGS.settings.importConfirmOverwrite
-      );
+      const confirmBtn = el('button', 'btn btn-warn', STRINGS.settings.importConfirmOverwrite);
       confirmBtn.type = 'button';
       const cancelBtn = el('button', 'btn btn-secondary', STRINGS.settings.importCancel);
       cancelBtn.type = 'button';
 
-      cancelBtn.addEventListener('click', () => {
-        clearPreview();
-      });
-
+      cancelBtn.addEventListener('click', () => clearPreview());
       confirmBtn.addEventListener('click', async () => {
         confirmBtn.disabled = true;
         cancelBtn.disabled = true;
@@ -235,7 +223,6 @@ export function renderSettingsPage({ counts, metaState, onDataChanged }) {
       return;
     }
 
-    // 资料包：只补进缺少的内容，不覆盖已打勾/已核实记录
     try {
       const result = await importPackMerge(parsed.data);
       const summary =
@@ -251,7 +238,104 @@ export function renderSettingsPage({ counts, metaState, onDataChanged }) {
 
   wrap.appendChild(backupCard);
 
-  // 2. 数据概况
+  // 2. 日期设置（待确认日期可改）
+  const datesCard = el('section', 'card');
+  datesCard.appendChild(el('h2', 'card-title', STRINGS.settings.datesSectionTitle));
+  datesCard.appendChild(el('p', 'card-hint', STRINGS.settings.datesSectionDesc));
+
+  const metaList = Array.isArray(snapshot && snapshot.meta) ? snapshot.meta : [];
+  const datesMeta = metaList.find((m) => m && m.id === 'dates') || {
+    id: 'dates',
+    defenseDate: '',
+    defenseDateStatus: '待确认',
+  };
+  const items = Array.isArray(snapshot && snapshot.item) ? [...snapshot.item] : [];
+  items.sort((a, b) => String(a.id || '').localeCompare(String(b.id || ''), 'zh-CN', { numeric: true }));
+
+  if (!datesMeta.defenseDate && items.length === 0) {
+    datesCard.appendChild(el('p', 'card-text-tight', STRINGS.settings.noDatesYet));
+  } else {
+    const defRow = el('div', 'date-edit-row');
+    const defLabelWrap = el('div', 'date-edit-label');
+    defLabelWrap.appendChild(el('span', '', STRINGS.settings.defenseDateLabel));
+    defLabelWrap.appendChild(
+      el(
+        'span',
+        datesMeta.defenseDateStatus === '已确认' ? 'pill-ok-sm' : 'pill-warn',
+        datesMeta.defenseDateStatus === '已确认'
+          ? STRINGS.settings.dateStatusConfirmed
+          : STRINGS.settings.dateStatusPending
+      )
+    );
+    const defInput = document.createElement('input');
+    defInput.type = 'date';
+    defInput.className = 'text-input date-input-sm';
+    defInput.value = datesMeta.defenseDate || '';
+    defRow.appendChild(defLabelWrap);
+    defRow.appendChild(defInput);
+    datesCard.appendChild(defRow);
+
+    const defSaveHint = el('p', 'inline-ok');
+    defSaveHint.hidden = true;
+    const defSaveBtn = el('button', 'btn btn-secondary btn-compact', STRINGS.settings.saveDatesBtn);
+    defSaveBtn.type = 'button';
+    defSaveBtn.addEventListener('click', async () => {
+      await putRecord('meta', {
+        ...datesMeta,
+        id: 'dates',
+        defenseDate: defInput.value,
+        defenseDateStatus: defInput.value ? '已确认' : '待确认',
+      });
+      defSaveHint.textContent = STRINGS.settings.datesSaved;
+      defSaveHint.hidden = false;
+      await onDataChanged();
+    });
+    datesCard.appendChild(defSaveBtn);
+    datesCard.appendChild(defSaveHint);
+
+    if (items.length > 0) {
+      const details = document.createElement('details');
+      details.className = 'dates-details';
+      const summary = el('summary', 'dates-summary', STRINGS.settings.itemDueDatesTitle);
+      details.appendChild(summary);
+
+      const list = el('div', 'date-items-list');
+      for (const it of items) {
+        const row = el('div', 'date-edit-row');
+        const labelWrap = el('div', 'date-edit-label');
+        labelWrap.appendChild(el('span', 'date-item-name', `${it.id} ${it.title || ''}`));
+        labelWrap.appendChild(
+          el(
+            'span',
+            it.dateStatus === '已确认' ? 'pill-ok-sm' : 'pill-warn',
+            it.dateStatus === '已确认'
+              ? STRINGS.settings.dateStatusConfirmed
+              : STRINGS.settings.dateStatusPending
+          )
+        );
+        const inp = document.createElement('input');
+        inp.type = 'date';
+        inp.className = 'text-input date-input-sm';
+        inp.value = it.dueDate || '';
+        inp.addEventListener('change', async () => {
+          await putRecord('item', {
+            ...it,
+            dueDate: inp.value,
+            dateStatus: inp.value ? '已确认' : '待确认',
+          });
+          await onDataChanged();
+        });
+        row.appendChild(labelWrap);
+        row.appendChild(inp);
+        list.appendChild(row);
+      }
+      details.appendChild(list);
+      datesCard.appendChild(details);
+    }
+  }
+  wrap.appendChild(datesCard);
+
+  // 3. 数据概况
   const overviewCard = el('section', 'card');
   overviewCard.appendChild(el('h2', 'card-title', STRINGS.settings.dataOverviewTitle));
   overviewCard.appendChild(el('p', 'card-hint', STRINGS.settings.dataOverviewDesc));
@@ -266,7 +350,7 @@ export function renderSettingsPage({ counts, metaState, onDataChanged }) {
   overviewCard.appendChild(overviewList);
   wrap.appendChild(overviewCard);
 
-  // 3. 网络自检
+  // 4. 网络自检
   const netCard = el('section', 'card');
   netCard.appendChild(el('h2', 'card-title', STRINGS.settings.networkTitle));
   netCard.appendChild(el('p', 'card-hint', STRINGS.settings.networkDesc));
@@ -343,7 +427,7 @@ export function renderSettingsPage({ counts, metaState, onDataChanged }) {
   netCard.appendChild(checkBtn);
   wrap.appendChild(netCard);
 
-  // 4. 加到主屏幕引导
+  // 5. 加到主屏幕引导
   const installCard = el('section', 'card');
   installCard.appendChild(el('h2', 'card-title', STRINGS.settings.installTitle));
   installCard.appendChild(el('p', 'callout-important', STRINGS.settings.installImportant));

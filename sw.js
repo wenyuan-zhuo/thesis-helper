@@ -1,5 +1,5 @@
 // 离线工作脚本：保存本站全部静态文件，断网可打开，有新版本时提醒刷新。
-const SW_VERSION = 'thesis-helper-s1-v1';
+const SW_VERSION = 'thesis-helper-s2-v1';
 
 const APP_ASSETS = [
   './',
@@ -16,6 +16,7 @@ const APP_ASSETS = [
   './js/core/backup.js',
   './js/core/merge.js',
   './js/core/env.js',
+  './js/core/rules.js',
   './js/pages/today.js',
   './js/pages/refs.js',
   './js/pages/scales.js',
@@ -53,10 +54,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // 外部域名（例如网络自检、文献查询）直接走网络，不拦截
   if (url.origin !== self.location.origin) return;
 
-  // 页面导航优先尝试离线副本，保证断网能打开且子目录部署正常
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
