@@ -73,7 +73,7 @@ test('88. 护栏：白名单拦截不存在编号 [文999] 与 R999', () => {
 });
 
 test('89. 发送预览绝不包含钥匙，且未开导师意见时不含导师内容', () => {
-  const secret = 'sk-testsecretkey123456';
+  const secret = 'TEST_FAKE_KEY_9876543210';
   const snap = {
     stage: [{ id: 's1', name: '阶段1' }],
     item: [{ id: '1-1', stageId: 's1', title: '写题目', done: false }],

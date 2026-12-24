@@ -902,3 +902,152 @@ body {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+
+/* S9 手机端细节与深色模式适配 */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.app-main,
+.card,
+.verify-result,
+.script-box,
+.check-info,
+.feedback-box,
+.preview-box {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* 输入框字号 >= 16px，避免手机浏览器自动放大 */
+input,
+select,
+textarea,
+.text-input,
+.text-input-sm,
+.date-input-sm,
+.text-area {
+  font-size: 16px;
+}
+
+.text-input,
+.text-input-sm,
+.date-input-sm {
+  min-height: 44px;
+}
+
+/* 按钮点击高度 >= 44px */
+button,
+.btn,
+.btn-compact,
+.btn-xs,
+.banner-btn,
+.subtab-btn,
+.btn-link-small,
+.icon-btn {
+  min-height: 44px;
+}
+
+.banner-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+}
+
+.data-table {
+  table-layout: fixed;
+  word-break: break-word;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111618;
+    --surface: #1b2226;
+    --text: #e8eef0;
+    --text-muted: #a6b4bc;
+    --border: #2f3b42;
+    --primary: #5aa8c7;
+    --primary-dark: #84c5de;
+    --warn-bg: #2f2514;
+    --warn-border: #8a6424;
+    --warn-text: #f3cc80;
+    --error-bg: #311a1a;
+    --error-border: #8f3b36;
+    --error-text: #f5aba4;
+    --ok-bg: #162a20;
+    --ok-text: #86d6a8;
+    --pending-bg: #242d32;
+    --pending-text: #bac7ce;
+    --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  .app-header {
+    background: rgba(27, 34, 38, 0.94);
+  }
+
+  .tab-bar {
+    background: rgba(27, 34, 38, 0.96);
+  }
+
+  .banner-update {
+    background: #172b34;
+    border-bottom-color: #2c4c5b;
+    color: var(--primary-dark);
+  }
+
+  .icon-btn:hover,
+  .icon-btn.is-active,
+  .pill,
+  .btn-link-small,
+  .info-chip-primary {
+    background: #22353f;
+    color: var(--primary-dark);
+  }
+
+  .btn-secondary,
+  .stat-tile,
+  .subtab-bar,
+  .subtab-bar-5,
+  .pill-soft,
+  .info-chip,
+  .check-item,
+  .verify-result,
+  .script-box,
+  .data-table th,
+  .feedback-info {
+    background: #232c31;
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  .check-item.is-done {
+    background: #182920;
+    border-color: #2c5c40;
+  }
+
+  .text-input,
+  .text-area,
+  select,
+  input {
+    background: #141a1d;
+    border-color: #3e4d56;
+    color: var(--text);
+  }
+
+  .btn-primary {
+    background: #2b6f8a;
+    color: #ffffff;
+  }
+
+  .btn-primary:hover {
+    background: #3684a3;
+  }
+
+  .row-mismatch td {
+    background: var(--error-bg);
+    color: var(--error-text);
+  }
+}

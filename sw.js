@@ -1,5 +1,5 @@
 // 离线工作脚本：保存本站全部静态文件，断网可打开，有新版本时提醒刷新。
-const SW_VERSION = 'thesis-helper-s8-v1';
+const SW_VERSION = 'thesis-helper-s9-v1';
 
 const APP_ASSETS = [
   './',
