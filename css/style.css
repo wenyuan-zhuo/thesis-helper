@@ -1051,3 +1051,9 @@ button,
     color: var(--error-text);
   }
 }
+
+/* 导入文件：label 按钮 + 透明文件框覆盖，保证各浏览器可点 */
+.btn-file { position: relative; overflow: hidden; cursor: pointer; }
+.file-input-overlay { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 16px; }
+.paste-box { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.paste-area { width: 100%; box-sizing: border-box; font-size: 16px; }

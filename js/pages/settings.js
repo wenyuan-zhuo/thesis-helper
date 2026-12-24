@@ -70,18 +70,15 @@ export function renderSettingsPage({ counts, metaState, snapshot, onDataChanged 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
   fileInput.accept = '.txt,text/plain';
-  fileInput.className = 'visually-hidden';
+  fileInput.className = 'file-input-overlay';
 
-  const importBtn = el('button', 'btn btn-secondary', STRINGS.settings.importBtn);
-  importBtn.type = 'button';
-  importBtn.addEventListener('click', () => {
-    fileInput.value = '';
-    fileInput.click();
-  });
+  // 用 label 包住文件框：微信等内置浏览器对脚本触发的隐藏文件框经常没反应，
+  // 直接点 label 是原生行为，各浏览器都能打开文件选择。
+  const importBtn = el('label', 'btn btn-secondary btn-file', STRINGS.settings.importBtn);
+  importBtn.appendChild(fileInput);
 
   btnRow.appendChild(exportBtn);
   btnRow.appendChild(importBtn);
-  btnRow.appendChild(fileInput);
   backupCard.appendChild(btnRow);
 
   backupCard.appendChild(el('p', 'card-hint', STRINGS.settings.exportHint));
@@ -156,12 +153,10 @@ export function renderSettingsPage({ counts, metaState, snapshot, onDataChanged 
   });
 
   fileInput.addEventListener('change', async () => {
-    clearPreview();
     const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
     if (!file) return;
-
     showFeedback(STRINGS.settings.importReading, 'info');
-
     let text;
     try {
       text = await file.text();
@@ -169,6 +164,11 @@ export function renderSettingsPage({ counts, metaState, snapshot, onDataChanged 
       showFeedback(STRINGS.errors.readFileFailed, 'error');
       return;
     }
+    await handleImportText(text);
+  });
+
+  async function handleImportText(text) {
+    clearPreview();
 
     const parsed = parseImportText(text);
     if (!parsed.ok) {
@@ -238,7 +238,29 @@ export function renderSettingsPage({ counts, metaState, snapshot, onDataChanged 
     } catch (err) {
       showFeedback((err && err.message) || STRINGS.errors.saveFailed, 'error');
     }
+  }
+
+  // 兜底：选文件没反应时，可把资料包内容粘贴进来导入
+  const pasteToggle = el('button', 'btn btn-secondary', '选文件没反应？点这里粘贴导入');
+  pasteToggle.type = 'button';
+  const pasteBox = el('div', 'paste-box');
+  pasteBox.hidden = true;
+  const pasteArea = document.createElement('textarea');
+  pasteArea.className = 'paste-area';
+  pasteArea.rows = 4;
+  pasteArea.placeholder = '打开资料包.txt，全选复制，粘贴到这里';
+  const pasteBtn = el('button', 'btn btn-primary', '粘贴好了，导入');
+  pasteBtn.type = 'button';
+  pasteToggle.addEventListener('click', () => { pasteBox.hidden = !pasteBox.hidden; });
+  pasteBtn.addEventListener('click', async () => {
+    const text = pasteArea.value.trim();
+    if (!text) { showFeedback('还没粘贴内容', 'error'); return; }
+    await handleImportText(text);
   });
+  pasteBox.appendChild(pasteArea);
+  pasteBox.appendChild(pasteBtn);
+  backupCard.appendChild(pasteToggle);
+  backupCard.appendChild(pasteBox);
 
   wrap.appendChild(backupCard);
 
