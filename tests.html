@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>论文助手 - 浏览器快速自检</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; line-height: 1.6; }
+    .pass { color: #1f6b41; }
+    .fail { color: #8c281e; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>核心逻辑浏览器自检</h1>
+  <p>正式测试请运行 <code>node --test</code>。</p>
+  <ul id="results"></ul>
+  <script type="module">
+    import { formatBackupFilename, parseImportText, serializeBackup } from './js/core/backup.js';
+    import { mergePackData, shouldRemindBackup } from './js/core/merge.js';
+    import { isReachableStatus, isWeChatBrowser } from './js/core/env.js';
+
+    const list = document.getElementById('results');
+    function check(name, fn) {
+      const li = document.createElement('li');
+      try {
+        fn();
+        li.className = 'pass';
+        li.textContent = `PASS: ${name}`;
+      } catch (err) {
+        li.className = 'fail';
+        li.textContent = `FAIL: ${name} (${err.message})`;
+      }
+      list.appendChild(li);
+    }
+
+    function expectEq(actual, expected, msg) {
+      if (actual !== expected) throw new Error(msg || `expected ${expected}, got ${actual}`);
+    }
+
+    check('备份文件名日期格式', () => {
+      expectEq(formatBackupFilename(new Date(2026, 11, 24)), '论文助手备份-2026-12-24.txt');
+    });
+    check('备份往返且排除钥匙', () => {
+      const raw = serializeBackup({ item: [{ id: 'a', done: true }], secret: [{ id: 'k', value: 'FAKE' }] });
+      if (raw.includes('secret')) throw new Error('不应包含 secret');
+      const parsed = parseImportText(raw);
+      expectEq(parsed.ok, true);
+      expectEq(parsed.counts.item, 1);
+    });
+    check('坏文件拒绝', () => {
+      expectEq(parseImportText('bad').ok, false);
+    });
+    check('资料包合并不覆盖已打勾', () => {
+      const r = mergePackData(
+        { item: [{ id: 'i1', done: true }] },
+        { item: [{ id: 'i1', done: false }, { id: 'i2', done: false }] }
+      );
+      expectEq(r.merged.item[0].done, true);
+      expectEq(r.addedCounts.item, 1);
+    });
+    check('7天提醒与环境检测', () => {
+      expectEq(
+        shouldRemindBackup(
+          { lastBackupAt: '2026-12-01T00:00:00.000Z', hasChangesSinceBackup: true },
+          Date.parse('2026-12-24T00:00:00.000Z')
+        ),
+        true
+      );
+      expectEq(isWeChatBrowser('MicroMessenger/8.0'), true);
+      expectEq(isReachableStatus(401, true), true);
+    });
+  </script>
+</body>
+</html>

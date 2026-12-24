@@ -1,0 +1,94 @@
+{
+  "kind": "thesis_helper_pack",
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-24T00:00:00.000Z",
+  "data": {
+    "meta": [
+      {
+        "id": "pack_notice",
+        "label": "示例资料包（全是假数据，仅供测试导入和合并）"
+      }
+    ],
+    "stage": [
+      {
+        "id": "stage-fake-1",
+        "name": "示例阶段一：准备开题（假数据）"
+      },
+      {
+        "id": "stage-fake-2",
+        "name": "示例阶段二：文献整理（假数据）"
+      }
+    ],
+    "item": [
+      {
+        "id": "item-fake-001",
+        "stageId": "stage-fake-1",
+        "title": "示例清单项：确认测试导入功能是否正常（假数据）",
+        "done": false
+      },
+      {
+        "id": "item-fake-002",
+        "stageId": "stage-fake-2",
+        "title": "示例清单项：核对两条假文献（假数据）",
+        "done": false
+      }
+    ],
+    "blocker": [
+      {
+        "id": "blocker-fake-001",
+        "text": "示例卡点：这是一条假数据，用来测试计数。"
+      }
+    ],
+    "question": [
+      {
+        "id": "question-fake-001",
+        "text": "示例问题：下次沟通要问什么（假数据）？"
+      }
+    ],
+    "recruit": [
+      {
+        "id": "recruit-fake-001",
+        "note": "示例招募记录（假数据，不含任何真实人员信息）"
+      }
+    ],
+    "ref": [
+      {
+        "id": "ref-fake-001",
+        "title": "示例文献甲：仅供测试（假数据）",
+        "doi": "10.0000/fake-example-001",
+        "verified": false
+      },
+      {
+        "id": "ref-fake-002",
+        "title": "示例文献乙：仅供测试（假数据）",
+        "doi": "10.0000/fake-example-002",
+        "verified": false
+      }
+    ],
+    "scale": [
+      {
+        "id": "scale-fake-001",
+        "name": "示例量表（假数据，不含真实题目）"
+      }
+    ],
+    "material": [
+      {
+        "id": "material-fake-001",
+        "name": "示例准备材料（假数据）"
+      }
+    ],
+    "pilot": [
+      {
+        "id": "pilot-fake-001",
+        "name": "示例试做检查项（假数据）"
+      }
+    ],
+    "note": [
+      {
+        "id": "note-fake-001",
+        "text": "示例导师记录（假数据，仅供测试）"
+      }
+    ],
+    "aiLog": []
+  }
+}

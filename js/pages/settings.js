@@ -1,0 +1,370 @@
+import { BACKUP_STORES, FILE_KIND_BACKUP } from '../core/schema.js';
+import {
+  formatBackupFilename,
+  parseImportText,
+  serializeBackup,
+} from '../core/backup.js';
+import { isReachableStatus } from '../core/env.js';
+import {
+  exportSnapshot,
+  importPackMerge,
+  markBackupDone,
+  replaceWithBackup,
+} from '../store.js';
+import { STRINGS } from '../strings.js';
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function formatShortDate(iso) {
+  if (!iso) return STRINGS.meta.lastBackupNever;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return STRINGS.meta.lastBackupNever;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${STRINGS.meta.lastBackupPrefix}${y}-${m}-${day}`;
+}
+
+async function checkEndpoint(url, { allowAuthError = false, timeoutMs = 10000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      mode: 'cors',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    return isReachableStatus(res.status, allowAuthError);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function renderSettingsPage({ counts, metaState, onDataChanged }) {
+  const wrap = el('div', 'page-stack');
+
+  // 1. 备份与导入
+  const backupCard = el('section', 'card');
+  backupCard.appendChild(el('h2', 'card-title', STRINGS.settings.backupSectionTitle));
+  backupCard.appendChild(
+    el('p', 'card-meta', formatShortDate(metaState && metaState.lastBackupAt))
+  );
+
+  const btnRow = el('div', 'btn-row');
+  const exportBtn = el('button', 'btn btn-primary', STRINGS.settings.exportBtn);
+  exportBtn.type = 'button';
+
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = '.txt,text/plain';
+  fileInput.className = 'visually-hidden';
+
+  const importBtn = el('button', 'btn btn-secondary', STRINGS.settings.importBtn);
+  importBtn.type = 'button';
+  importBtn.addEventListener('click', () => {
+    fileInput.value = '';
+    fileInput.click();
+  });
+
+  btnRow.appendChild(exportBtn);
+  btnRow.appendChild(importBtn);
+  btnRow.appendChild(fileInput);
+  backupCard.appendChild(btnRow);
+
+  backupCard.appendChild(el('p', 'card-hint', STRINGS.settings.exportHint));
+  backupCard.appendChild(el('p', 'card-hint', STRINGS.settings.importHint));
+
+  const feedbackBox = el('div', 'feedback-box');
+  feedbackBox.hidden = true;
+  backupCard.appendChild(feedbackBox);
+
+  const previewBox = el('div', 'preview-box');
+  previewBox.hidden = true;
+  backupCard.appendChild(previewBox);
+
+  function showFeedback(text, kind = 'info') {
+    feedbackBox.hidden = false;
+    feedbackBox.className = `feedback-box feedback-${kind}`;
+    feedbackBox.textContent = text;
+  }
+
+  function clearPreview() {
+    previewBox.hidden = true;
+    previewBox.replaceChildren();
+  }
+
+  // 一键导出备份（手机优先调系统分享，不支持就下载）
+  exportBtn.addEventListener('click', async () => {
+    clearPreview();
+    exportBtn.disabled = true;
+    try {
+      const snapshot = await exportSnapshot();
+      const now = new Date();
+      const filename = formatBackupFilename(now);
+      const text = serializeBackup(snapshot, now);
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const file = new File([blob], filename, { type: 'text/plain;charset=utf-8' });
+
+      let shared = false;
+      if (
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      ) {
+        try {
+          await navigator.share({ files: [file], title: filename });
+          shared = true;
+        } catch (err) {
+          // 用户取消分享时不覆盖为下载；其他错误退回下载
+          if (err && err.name === 'AbortError') {
+            return;
+          }
+        }
+      }
+
+      if (shared) {
+        await markBackupDone(now);
+        showFeedback(STRINGS.settings.exportShared, 'success');
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        await markBackupDone(now);
+        showFeedback(STRINGS.settings.exportDownloaded, 'success');
+      }
+
+      await onDataChanged();
+    } catch {
+      showFeedback(STRINGS.settings.exportFailed, 'error');
+    } finally {
+      exportBtn.disabled = false;
+    }
+  });
+
+  // 备份与资料包统一导入入口
+  fileInput.addEventListener('change', async () => {
+    clearPreview();
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+
+    showFeedback(STRINGS.settings.importReading, 'info');
+
+    let text;
+    try {
+      text = await file.text();
+    } catch {
+      showFeedback(STRINGS.errors.readFileFailed, 'error');
+      return;
+    }
+
+    const parsed = parseImportText(text);
+    if (!parsed.ok) {
+      if (parsed.errorCode === 'unsupported_version') {
+        showFeedback(STRINGS.errors.versionUnsupported, 'error');
+      } else {
+        showFeedback(STRINGS.errors.fileTooInvalid, 'error');
+      }
+      return;
+    }
+
+    if (parsed.kind === FILE_KIND_BACKUP) {
+      // 备份：先显示各类条数，确认后再整体覆盖
+      feedbackBox.hidden = true;
+      previewBox.hidden = false;
+      previewBox.appendChild(
+        el('h3', 'preview-title', STRINGS.settings.importBackupPreviewTitle)
+      );
+      previewBox.appendChild(
+        el('p', 'preview-warn', STRINGS.settings.importBackupPreviewWarn)
+      );
+
+      const list = el('ul', 'count-list');
+      for (const storeName of BACKUP_STORES) {
+        const row = el('li', 'count-row');
+        row.appendChild(el('span', 'count-name', STRINGS.stores[storeName] || storeName));
+        row.appendChild(el('span', 'count-val', String(parsed.counts[storeName] || 0)));
+        list.appendChild(row);
+      }
+      previewBox.appendChild(list);
+
+      const actions = el('div', 'btn-row');
+      const confirmBtn = el(
+        'button',
+        'btn btn-warn',
+        STRINGS.settings.importConfirmOverwrite
+      );
+      confirmBtn.type = 'button';
+      const cancelBtn = el('button', 'btn btn-secondary', STRINGS.settings.importCancel);
+      cancelBtn.type = 'button';
+
+      cancelBtn.addEventListener('click', () => {
+        clearPreview();
+      });
+
+      confirmBtn.addEventListener('click', async () => {
+        confirmBtn.disabled = true;
+        cancelBtn.disabled = true;
+        try {
+          await replaceWithBackup(parsed.data);
+          clearPreview();
+          showFeedback(STRINGS.settings.importBackupSuccess, 'success');
+          await onDataChanged();
+        } catch (err) {
+          showFeedback((err && err.message) || STRINGS.errors.saveFailed, 'error');
+          confirmBtn.disabled = false;
+          cancelBtn.disabled = false;
+        }
+      });
+
+      actions.appendChild(confirmBtn);
+      actions.appendChild(cancelBtn);
+      previewBox.appendChild(actions);
+      return;
+    }
+
+    // 资料包：只补进缺少的内容，不覆盖已打勾/已核实记录
+    try {
+      const result = await importPackMerge(parsed.data);
+      const summary =
+        result.totalAdded === 0
+          ? STRINGS.settings.importZeroAdded
+          : `${STRINGS.settings.importPackSuccess} ${STRINGS.settings.importPackSummaryPrefix}${result.totalAdded} 条，${STRINGS.settings.importPackSkipPrefix}${result.totalSkipped} 条`;
+      showFeedback(summary, 'success');
+      await onDataChanged();
+    } catch (err) {
+      showFeedback((err && err.message) || STRINGS.errors.saveFailed, 'error');
+    }
+  });
+
+  wrap.appendChild(backupCard);
+
+  // 2. 数据概况
+  const overviewCard = el('section', 'card');
+  overviewCard.appendChild(el('h2', 'card-title', STRINGS.settings.dataOverviewTitle));
+  overviewCard.appendChild(el('p', 'card-hint', STRINGS.settings.dataOverviewDesc));
+
+  const overviewList = el('ul', 'count-list');
+  for (const storeName of BACKUP_STORES) {
+    const row = el('li', 'count-row');
+    row.appendChild(el('span', 'count-name', STRINGS.stores[storeName] || storeName));
+    row.appendChild(el('span', 'count-val', String((counts && counts[storeName]) || 0)));
+    overviewList.appendChild(row);
+  }
+  overviewCard.appendChild(overviewList);
+  wrap.appendChild(overviewCard);
+
+  // 3. 网络自检
+  const netCard = el('section', 'card');
+  netCard.appendChild(el('h2', 'card-title', STRINGS.settings.networkTitle));
+  netCard.appendChild(el('p', 'card-hint', STRINGS.settings.networkDesc));
+
+  const netList = el('ul', 'count-list');
+  const netTargets = [
+    {
+      key: 'crossref',
+      label: STRINGS.settings.networkItems.crossref,
+      url: 'https://api.crossref.org/works?rows=0',
+      allowAuthError: false,
+    },
+    {
+      key: 'openalex',
+      label: STRINGS.settings.networkItems.openalex,
+      url: 'https://api.openalex.org/works?per-page=1',
+      allowAuthError: false,
+    },
+    {
+      key: 'deepseek',
+      label: STRINGS.settings.networkItems.deepseek,
+      url: 'https://api.deepseek.com/models',
+      allowAuthError: true,
+    },
+  ];
+
+  const statusNodes = {};
+  for (const item of netTargets) {
+    const row = el('li', 'count-row');
+    row.appendChild(el('span', 'count-name', item.label));
+    const badge = el('span', 'status-pill status-pending', STRINGS.settings.networkPending);
+    statusNodes[item.key] = badge;
+    row.appendChild(badge);
+    netList.appendChild(row);
+  }
+
+  const cnkiRow = el('li', 'count-row');
+  cnkiRow.appendChild(el('span', 'count-name', STRINGS.settings.cnkiLabel));
+  const cnkiLink = el('a', 'btn-link-small', STRINGS.settings.cnkiOpenBtn);
+  cnkiLink.href = 'https://www.cnki.net/';
+  cnkiLink.target = '_blank';
+  cnkiLink.rel = 'noopener noreferrer';
+  cnkiRow.appendChild(cnkiLink);
+  netList.appendChild(cnkiRow);
+
+  netCard.appendChild(netList);
+
+  const checkBtn = el('button', 'btn btn-secondary', STRINGS.settings.networkCheckBtn);
+  checkBtn.type = 'button';
+  checkBtn.addEventListener('click', async () => {
+    checkBtn.disabled = true;
+    for (const item of netTargets) {
+      const node = statusNodes[item.key];
+      node.className = 'status-pill status-pending';
+      node.textContent = STRINGS.settings.networkChecking;
+    }
+
+    await Promise.all(
+      netTargets.map(async (item) => {
+        const ok = await checkEndpoint(item.url, {
+          allowAuthError: item.allowAuthError,
+          timeoutMs: 10000,
+        });
+        const node = statusNodes[item.key];
+        node.className = ok ? 'status-pill status-ok' : 'status-pill status-fail';
+        node.textContent = ok
+          ? STRINGS.settings.networkReachable
+          : STRINGS.settings.networkUnreachable;
+      })
+    );
+
+    checkBtn.disabled = false;
+  });
+  netCard.appendChild(checkBtn);
+  wrap.appendChild(netCard);
+
+  // 4. 加到主屏幕引导
+  const installCard = el('section', 'card');
+  installCard.appendChild(el('h2', 'card-title', STRINGS.settings.installTitle));
+  installCard.appendChild(el('p', 'callout-important', STRINGS.settings.installImportant));
+
+  const iosTitle = el('h3', 'section-label', STRINGS.settings.installIosTitle);
+  installCard.appendChild(iosTitle);
+  const iosList = el('ol', 'step-list');
+  for (const step of STRINGS.settings.installIosSteps) {
+    iosList.appendChild(el('li', '', step));
+  }
+  installCard.appendChild(iosList);
+
+  const androidTitle = el('h3', 'section-label', STRINGS.settings.installAndroidTitle);
+  installCard.appendChild(androidTitle);
+  const androidList = el('ol', 'step-list');
+  for (const step of STRINGS.settings.installAndroidSteps) {
+    androidList.appendChild(el('li', '', step));
+  }
+  installCard.appendChild(androidList);
+
+  wrap.appendChild(installCard);
+
+  return wrap;
+}
