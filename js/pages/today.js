@@ -307,7 +307,14 @@ function renderChecklistSubpage({ snapshot, onDataChanged }) {
             ...item,
             done: true,
             evidence,
+            doneDate: todayStr,
             doneAt: new Date().toISOString(),
+          });
+          await putRecord('note', {
+            id: `act-${Date.now()}`,
+            kind: 'activity',
+            date: todayStr,
+            text: `完成清单 ${item.id} ${item.title || ''}`,
           });
           await onDataChanged();
         } finally {

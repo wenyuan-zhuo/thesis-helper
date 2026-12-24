@@ -124,7 +124,7 @@ function render() {
       view = renderPilotPage({ snapshot: state.snapshot, onDataChanged });
       break;
     case 'notes':
-      view = renderNotesPage();
+      view = renderNotesPage({ snapshot: state.snapshot, todayStr: todayInfo.todayStr, onDataChanged });
       break;
     case 'settings':
       view = renderSettingsPage({
