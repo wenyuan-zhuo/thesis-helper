@@ -223,7 +223,7 @@ function setupOfflineWorker() {
   });
 
   navigator.serviceWorker
-    .register('./sw.js', { scope: './' })
+    .register('./sw.js', { scope: './', updateViaCache: 'none' })
     .then((reg) => {
       if (reg.waiting) {
         showUpdatePrompt(reg.waiting);
